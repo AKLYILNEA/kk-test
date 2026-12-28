@@ -19,7 +19,6 @@ import 'package:koneko/ui/koneko_surfaces.dart';
 import 'package:koneko_contract/koneko_contract.dart';
 import 'package:prism_ui/icons/icons.dart';
 import 'package:prism_ui/prism_ui.dart';
-import 'package:prism_ui/route_scope.dart';
 
 enum _DetailSection { play, characters, relations, comments }
 
@@ -489,7 +488,7 @@ class _SubjectDetailPageState extends ConsumerState<SubjectDetailPage>
             child: KonekoSkeletonScope(
               animate: routeSettled,
               child: ArrivalCacheExtentBuilder(
-                builder: (context, cacheExtent) => CustomScrollView(
+                builder: (cacheExtent) => CustomScrollView(
                   controller: _scroll,
                   scrollCacheExtent: cacheExtent,
                   slivers: [

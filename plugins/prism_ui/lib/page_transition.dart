@@ -234,10 +234,11 @@ mixin CardRouteMixin<T> on ModalRoute<T> {
   @protected
   void updateBarItems() => _barItems.value = computeBarItems();
 
+  // Impeller redraws a moving page in full each frame.
   final _motionSnapshot = SnapshotController();
-  Animation<double>? _sheetCover;
+  SheetCover? _sheetCover;
   var _glass = false;
-  var _touchReleased = false;
+  var _touched = false;
   var _finishedArrival = false;
 
   // A page already captured at the start of a push can use that same image
@@ -247,21 +248,14 @@ mixin CardRouteMixin<T> on ModalRoute<T> {
     final animation = this.animation!;
     final secondary = secondaryAnimation!;
     final dragged = navigator?.userGestureInProgress ?? false;
-    final underMovingSheet =
-        !_glass && (_sheetCover?.status.isAnimating ?? false);
     final secondaryReversingTail =
         secondary.status == AnimationStatus.reverse && secondary.value < 0.025;
-    final coveredMoving =
-        !_touchReleased &&
-        !secondaryReversingTail &&
-        (secondary.isAnimating ||
-            (!secondary.isDismissed && !secondary.isCompleted));
     final pushReady = switch (this) {
       final DeferredPushRouteMixin<T> deferred => deferred.isDeferredPushReady,
       _ => true,
     };
     final ownSnapshot =
-        !_touchReleased &&
+        !_touched &&
         !recedesCovered &&
         ((animation.status == AnimationStatus.forward &&
                 (prepareArrivalSnapshot || pushReady)) ||
@@ -269,41 +263,56 @@ mixin CardRouteMixin<T> on ModalRoute<T> {
                 !_finishedArrival &&
                 animation.status == AnimationStatus.reverse));
     _motionSnapshot.allowSnapshotting =
-        underMovingSheet ||
+        (_sheetCover?.snapshotsPage(glass: _glass, touched: _touched) ??
+            false) ||
         (_coveredByZoom.value
-            ? !_touchReleased &&
+            ? !_touched &&
                   !secondaryReversingTail &&
                   animation.isCompleted &&
                   secondary.isAnimating
-            : coveredMoving ||
+            : (!_touched &&
+                      !secondaryReversingTail &&
+                      secondary.status == AnimationStatus.forward &&
+                      !dragged) ||
                   ownSnapshot ||
                   (!recedesCovered &&
                       ((animation.status.isAnimating && dragged) ||
                           _isDragBackActive)));
   }
 
-  void _releaseSnapshotForTouch() {
-    if (_touchReleased || !_motionSnapshot.allowSnapshotting) {
+  @protected
+  void syncMotionSnapshot() => _updateMotionSnapshot();
+
+  void retakeSnapshot() {
+    _touched = false;
+    if (!_motionSnapshot.allowSnapshotting) {
+      _updateMotionSnapshot();
       return;
     }
-    _touchReleased = true;
     _motionSnapshot.allowSnapshotting = false;
+    _updateMotionSnapshot();
   }
 
   bool get _preparingOrEntering =>
       prepareArrivalSnapshot && animation?.status == AnimationStatus.forward;
 
-  void _handleSnapshotPointerDown(PointerDownEvent _) {
-    if (!_preparingOrEntering) _releaseSnapshotForTouch();
+  void _handleSnapshotPointerDown(PointerDownEvent event) {
+    if (!_preparingOrEntering) {
+      _handleTouch(event);
+    }
   }
 
-  void _handleSnapshotPointerUp(PointerEvent _) {
-    if (!_preparingOrEntering || !_motionSnapshot.allowSnapshotting) return;
+  void _handleSnapshotPointerUp(PointerEvent event) {
+    if (!_preparingOrEntering || !_motionSnapshot.allowSnapshotting) {
+      return;
+    }
     // A back tap can admit its pop asynchronously. Leave the capture intact
     // until the pointer's action has been dispatched, then unfreeze live taps.
     final scheduler = SchedulerBinding.instance;
     scheduler.addPostFrameCallback((_) {
-      if (isActive && _preparingOrEntering) _releaseSnapshotForTouch();
+      if (isActive && _preparingOrEntering) {
+        _handleTouch(event);
+      }
     });
     scheduler.ensureVisualUpdate();
   }
@@ -317,44 +326,39 @@ mixin CardRouteMixin<T> on ModalRoute<T> {
     }
   }
 
-  @protected
-  void syncMotionSnapshot() => _updateMotionSnapshot();
-
-  void retakeSnapshot() {
-    _touchReleased = false;
-    if (!_motionSnapshot.allowSnapshotting) {
-      _updateMotionSnapshot();
-      return;
-    }
-    _motionSnapshot.allowSnapshotting = false;
-    _updateMotionSnapshot();
-  }
-
   void _handleStatus(AnimationStatus status) {
     if (status == AnimationStatus.forward ||
         status == AnimationStatus.dismissed ||
         status == AnimationStatus.completed) {
-      _touchReleased = false;
+      _touched = false;
     }
     updateBarItems();
     _updateMotionSnapshot();
   }
 
   void _handlePrimaryStatus(AnimationStatus status) {
-    if (status == AnimationStatus.completed) _finishedArrival = true;
+    if (status == AnimationStatus.completed) {
+      _finishedArrival = true;
+    }
     _handleStatus(status);
   }
 
-  void _handleSheetCoverStatus(AnimationStatus _) => _updateMotionSnapshot();
+  void _handleSheetCoverStatus(AnimationStatus _) {
+    _touched = false;
+    _updateMotionSnapshot();
+  }
+
+  void _handleTouch(PointerEvent _) {
+    if (_touched && !_motionSnapshot.allowSnapshotting) {
+      return;
+    }
+    _touched = true;
+    _updateMotionSnapshot();
+  }
 
   void _handleUserGesture() {
     updateBarItems();
-    if ((navigator?.userGestureInProgress ?? false) &&
-        !(secondaryAnimation?.isDismissed ?? true)) {
-      retakeSnapshot();
-    } else {
-      _updateMotionSnapshot();
-    }
+    _updateMotionSnapshot();
   }
 
   @override
@@ -436,7 +440,8 @@ mixin CardRouteMixin<T> on ModalRoute<T> {
     _userGesture = navigator?.userGestureInProgressNotifier
       ?..addListener(_handleUserGesture);
     _sheetCover = sheetCoverOfRoute(this)
-      ..addStatusListener(_handleSheetCoverStatus);
+      ..addStatusListener(_handleSheetCoverStatus)
+      ..betweenDetents.addListener(_updateMotionSnapshot);
   }
 
   @override
@@ -448,7 +453,9 @@ mixin CardRouteMixin<T> on ModalRoute<T> {
       ..removeListener(_handleSecondaryTick)
       ..removeStatusListener(_handleStatus);
     _userGesture?.removeListener(_handleUserGesture);
-    _sheetCover?.removeStatusListener(_handleSheetCoverStatus);
+    _sheetCover
+      ?..removeStatusListener(_handleSheetCoverStatus)
+      ..betweenDetents.removeListener(_updateMotionSnapshot);
     _nextOverdrag?.removeListener(_copyOverdrag);
     _nextSecondary?.removeStatusListener(_handleNextSecondaryStatus);
     _coveringOverdrag.dispose();
@@ -467,19 +474,34 @@ mixin CardRouteMixin<T> on ModalRoute<T> {
     return Listener(
       behavior: HitTestBehavior.translucent,
       onPointerDown: _handleSnapshotPointerDown,
-      onPointerMove: (_) => _releaseSnapshotForTouch(),
+      onPointerMove: _handleTouch,
       onPointerUp: _handleSnapshotPointerUp,
       onPointerCancel: _handleSnapshotPointerUp,
+      onPointerSignal: _handleTouch,
+      onPointerPanZoomStart: _handleTouch,
       child: RepaintBoundary(
         child: SnapshotWidget(
           controller: _motionSnapshot,
           mode: SnapshotMode.permissive,
           autoresize: true,
-          child: LiquidGlassHost(enabled: _glass, child: child),
+          child: LiquidGlassHost(
+            enabled: _glass,
+            child: child,
+          ),
         ),
       ),
     );
   }
+
+  @protected
+  Widget buildCardPage(BuildContext context);
+
+  @override
+  Widget buildPage(
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+  ) => buildCardPage(context);
 
   @protected
   TickerFuture settleTo(double target, {double? velocity}) {
@@ -511,6 +533,7 @@ mixin CardRouteMixin<T> on ModalRoute<T> {
   bool didPop(T? result) {
     final controller = this.controller!;
     final velocity = controller.isAnimating ? controller.velocity : null;
+    final dragged = _isDragBackActive;
     final popped = super.didPop(result);
     // A pop that only drops a local history entry, such as a search layer,
     // leaves the route in place.
@@ -518,7 +541,7 @@ mixin CardRouteMixin<T> on ModalRoute<T> {
       return false;
     }
     // A drag back lets go with its own spring.
-    if (this case DragBackRouteMixin<T>(isDragBackActive: true)) {
+    if (dragged) {
       return popped;
     }
     if (!controller.isDismissed) {
@@ -584,11 +607,7 @@ class HomeRoute<T> extends PageRoute<T> with CardRouteMixin<T> {
   Color settledFillOf(Color surface) => Colors.transparent;
 
   @override
-  Widget buildPage(
-    BuildContext context,
-    Animation<double> animation,
-    Animation<double> secondaryAnimation,
-  ) {
+  Widget buildCardPage(BuildContext context) {
     return Semantics(
       scopesRoute: true,
       explicitChildNodes: true,
@@ -863,9 +882,6 @@ class _RenderCardTransition extends RenderProxyBox {
   final _visibleClipLayer = LayerHandle<ClipRectLayer>();
   final _clipLayer = LayerHandle<ClipRSuperellipseLayer>();
   final _transformLayer = LayerHandle<TransformLayer>();
-  final _fillPaint = Paint();
-  final _shadowPaint = Paint();
-  bool? _shadowShaderRtl;
 
   bool get _moving =>
       !_animation.isCompleted || !_secondaryAnimation.isDismissed;
@@ -1055,8 +1071,7 @@ class _RenderCardTransition extends RenderProxyBox {
       _clipLayer.layer = null;
       _transformLayer.layer = null;
       if (_settledFill.a > 0) {
-        _fillPaint.color = _settledFill;
-        context.canvas.drawRect(offset & size, _fillPaint);
+        context.canvas.drawRect(offset & size, Paint()..color = _settledFill);
       }
       context.paintChild(child, offset);
       return;
@@ -1075,8 +1090,7 @@ class _RenderCardTransition extends RenderProxyBox {
       if (covered > 0 && _animation.isCompleted && !insideInterior) {
         final screen = offset & size;
         if (recedes) {
-          _fillPaint.color = _surface;
-          context.canvas.drawRect(screen, _fillPaint);
+          context.canvas.drawRect(screen, Paint()..color = _surface);
         } else {
           _paintBesideCard(context.canvas, screen, card.shift(offset));
         }
@@ -1085,8 +1099,7 @@ class _RenderCardTransition extends RenderProxyBox {
         _paintShadow(context.canvas, card.shift(offset));
       }
       void paintCard(PaintingContext context, Offset offset) {
-        _fillPaint.color = _surface;
-        context.canvas.drawRect(card.shift(offset), _fillPaint);
+        context.canvas.drawRect(card.shift(offset), Paint()..color = _surface);
         if (card.width == size.width) {
           _transformLayer.layer = null;
           context.paintChild(child, offset + card.topLeft);
@@ -1120,10 +1133,9 @@ class _RenderCardTransition extends RenderProxyBox {
       }
       if (covered > 0) {
         final dim = recedes ? _recededDim : _coveredDim;
-        _fillPaint.color = dim.withValues(alpha: dim.a * math.min(covered, 1));
         context.canvas.drawRect(
           (visible ?? (Offset.zero & size)).shift(offset),
-          _fillPaint,
+          Paint()..color = dim.withValues(alpha: dim.a * math.min(covered, 1)),
         );
       }
     }
@@ -1134,9 +1146,9 @@ class _RenderCardTransition extends RenderProxyBox {
         final dim = _coveredDim.withValues(
           alpha: _coveredDim.a * math.min(covered, 1),
         );
-        _fillPaint.color = Color.alphaBlend(dim, _backdrop);
+        final fill = Paint()..color = Color.alphaBlend(dim, _backdrop);
         for (final corner in trailingCorners) {
-          context.canvas.drawRect(corner.shift(offset), _fillPaint);
+          context.canvas.drawRect(corner.shift(offset), fill);
         }
       }
       _visibleClipLayer.layer = context.pushClipRect(
@@ -1156,72 +1168,63 @@ class _RenderCardTransition extends RenderProxyBox {
   void _paintShadow(Canvas canvas, Rect card) {
     final rtl = _textDirection == TextDirection.rtl;
     final edge = rtl ? card.right : card.left;
-    final span = (rtl ? 3.0 : -3.0) * _cardShadowSigma;
+    final end = edge + (rtl ? 3 : -3) * _cardShadowSigma;
     final top = card.top + (rtl ? _radius.topRight.y : _radius.topLeft.y);
     final bottom =
         card.bottom - (rtl ? _radius.bottomRight.y : _radius.bottomLeft.y);
     if (bottom <= top) {
       return;
     }
-    if (_shadowShaderRtl != rtl) {
-      _shadowShaderRtl = rtl;
-      _shadowPaint.shader = ui.Gradient.linear(
-        Offset.zero,
-        Offset(span, 0),
-        _cardShadowColors,
-        _cardShadowStops,
-      );
-    }
-    canvas.save();
-    canvas.translate(edge, 0);
     canvas.drawRect(
-      Rect.fromLTRB(math.min(0.0, span), top, math.max(0.0, span), bottom),
-      _shadowPaint,
+      Rect.fromLTRB(math.min(edge, end), top, math.max(edge, end), bottom),
+      Paint()
+        ..shader = ui.Gradient.linear(
+          Offset(edge, 0),
+          Offset(end, 0),
+          _cardShadowColors,
+          _cardShadowStops,
+        ),
     );
-    canvas.restore();
   }
 
   /// Only the uncovered strip and corners take the backdrop; each piece reaches
   /// a pixel under the card so its antialiased edge stays off the root.
   void _paintBesideCard(Canvas canvas, Rect screen, Rect card) {
-    _fillPaint.color = _backdrop;
+    final paint = Paint()..color = _backdrop;
     final radius = _radius;
-    void drawClipped(double left, double top, double right, double bottom) {
-      final l = math.max(left, screen.left);
-      final t = math.max(top, screen.top);
-      final r = math.min(right, screen.right);
-      final b = math.min(bottom, screen.bottom);
-      if (r > l && b > t) {
-        canvas.drawRect(Rect.fromLTRB(l, t, r, b), _fillPaint);
+    for (final rect in [
+      Rect.fromLTRB(screen.left, screen.top, card.left + 1, screen.bottom),
+      Rect.fromLTRB(card.right - 1, screen.top, screen.right, screen.bottom),
+      Rect.fromLTWH(
+        card.left,
+        card.top,
+        radius.topLeft.x + 1,
+        radius.topLeft.y + 1,
+      ),
+      Rect.fromLTRB(
+        card.right - radius.topRight.x - 1,
+        card.top,
+        card.right,
+        card.top + radius.topRight.y + 1,
+      ),
+      Rect.fromLTRB(
+        card.left,
+        card.bottom - radius.bottomLeft.y - 1,
+        card.left + radius.bottomLeft.x + 1,
+        card.bottom,
+      ),
+      Rect.fromLTRB(
+        card.right - radius.bottomRight.x - 1,
+        card.bottom - radius.bottomRight.y - 1,
+        card.right,
+        card.bottom,
+      ),
+    ]) {
+      final visible = rect.intersect(screen);
+      if (!visible.isEmpty) {
+        canvas.drawRect(visible, paint);
       }
     }
-
-    drawClipped(screen.left, screen.top, card.left + 1, screen.bottom);
-    drawClipped(card.right - 1, screen.top, screen.right, screen.bottom);
-    drawClipped(
-      card.left,
-      card.top,
-      card.left + radius.topLeft.x + 1,
-      card.top + radius.topLeft.y + 1,
-    );
-    drawClipped(
-      card.right - radius.topRight.x - 1,
-      card.top,
-      card.right,
-      card.top + radius.topRight.y + 1,
-    );
-    drawClipped(
-      card.left,
-      card.bottom - radius.bottomLeft.y - 1,
-      card.left + radius.bottomLeft.x + 1,
-      card.bottom,
-    );
-    drawClipped(
-      card.right - radius.bottomRight.x - 1,
-      card.bottom - radius.bottomRight.y - 1,
-      card.right,
-      card.bottom,
-    );
   }
 
   @override

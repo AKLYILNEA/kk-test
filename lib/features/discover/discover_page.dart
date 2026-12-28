@@ -266,7 +266,7 @@ class _DiscoverPageState extends ConsumerState<DiscoverPage>
             final allTags = <String>{..._quickTags, ...draft.tags};
 
             return ArrivalCacheExtentBuilder(
-              builder: (context, cacheExtent) => ListView.builder(
+              builder: (cacheExtent) => ListView.builder(
                 scrollCacheExtent: cacheExtent,
                 padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
                 itemCount: 5,
@@ -678,7 +678,7 @@ class _DiscoverPageState extends ConsumerState<DiscoverPage>
               : 2;
 
           return ArrivalCacheExtentBuilder(
-            builder: (context, cacheExtent) => CustomScrollView(
+            builder: (cacheExtent) => CustomScrollView(
               scrollCacheExtent: cacheExtent,
               slivers: [
                 const KonekoScrollStart(),

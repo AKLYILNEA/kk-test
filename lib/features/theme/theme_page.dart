@@ -76,7 +76,7 @@ class _ThemePageState extends ConsumerState<ThemePage> {
       title: '外观主题',
       showBack: widget.showBack,
       body: ArrivalCacheExtentBuilder(
-        builder: (context, cacheExtent) => CustomScrollView(
+        builder: (cacheExtent) => CustomScrollView(
           scrollCacheExtent: cacheExtent,
           slivers: [
             const KonekoScrollStart(),
@@ -269,7 +269,9 @@ class _ThemeColorSection extends ConsumerWidget {
           info: const Info(label: '主题色', glyph: KonekoGlyphs.palette),
           actions: [
             if (!isDefault)
-              _ResetButton(
+              IconButtonData(
+                glyph: KonekoGlyphs.reset,
+                tooltip: '重置',
                 onPressed: () => notifier.update(
                   (s) => s.copyWith(
                     primaryColor: kDefaultPrimaryColor,
@@ -552,7 +554,9 @@ class _TextScaleSectionState extends ConsumerState<_TextScaleSection> {
           info: const Info(label: '字号缩放', glyph: KonekoGlyphs.textSize),
           actions: [
             if (customEnabled && savedScale != 1.0)
-              _ResetButton(
+              IconButtonData(
+                glyph: KonekoGlyphs.reset,
+                tooltip: '重置',
                 onPressed: () {
                   setState(() => _draft = null);
                   notifier.update((s) => s.copyWith(textScale: 1.0));
@@ -693,26 +697,6 @@ class _TextScaleSectionState extends ConsumerState<_TextScaleSection> {
           ),
         ),
       ],
-    );
-  }
-}
-
-class _ResetButton extends StatelessWidget {
-  const _ResetButton({required this.onPressed});
-
-  final VoidCallback onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    return TonalButtonTheme(
-      size: TonalButtonSize.section,
-      child: ElasticPress(
-        child: IconButton(
-          tooltip: '重置',
-          onPressed: onPressed,
-          icon: const GlyphIcon(KonekoGlyphs.reset),
-        ),
-      ),
     );
   }
 }

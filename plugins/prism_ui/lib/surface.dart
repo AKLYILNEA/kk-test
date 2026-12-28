@@ -81,7 +81,6 @@ extension ElevatedSurfaceExt on ColorScheme {
     Color raise(Color color) => color.shiftTone(lift);
     return copyWith(
       surface: surfaceContainer,
-      surfaceDim: raise(surfaceDim),
       surfaceBright: raise(surfaceBright),
       surfaceContainerLowest: raise(surfaceContainerLowest),
       surfaceContainerLow: raise(surfaceContainerLow),
@@ -117,26 +116,24 @@ class _ElevatedSurfaceScope extends InheritedWidget {
   bool updateShouldNotify(_ElevatedSurfaceScope oldWidget) => false;
 }
 
-extension AppSurfaceThemeExt on ThemeData {
-  ThemeData get elevated {
-    final scheme = elevatedColorScheme;
-    return scheme == null ? this : copyWith(colorScheme: scheme);
-  }
-}
-
 /// The focus ring of `.agents/surfaces.md`; one that [standsOff] clears the
 /// edge, which a primary fill or a button's own glass would hide it on.
 const _focusRingWidth = 2.0;
 const _focusRingGap = 1.0;
 
-BorderSide focusRingSide(ColorScheme colorScheme, {bool standsOff = false}) =>
-    BorderSide(
-      color: colorScheme.primary,
-      width: _focusRingWidth,
-      strokeAlign: standsOff
-          ? 1 + 2 * _focusRingGap / _focusRingWidth
-          : BorderSide.strokeAlignInside,
-    );
+BorderSide focusRingSide(
+  ColorScheme colorScheme, {
+  Color? fill,
+  bool standsOff = false,
+}) => BorderSide(
+  color: fill == colorScheme.primary
+      ? colorScheme.onSurface
+      : colorScheme.primary,
+  width: _focusRingWidth,
+  strokeAlign: standsOff
+      ? 1 + 2 * _focusRingGap / _focusRingWidth
+      : BorderSide.strokeAlignInside,
+);
 
 /// [focusRingSide] on [shape] while focus is in [child], for ink not a button.
 class FocusRing extends StatefulWidget {
@@ -144,11 +141,14 @@ class FocusRing extends StatefulWidget {
     super.key,
     required this.shape,
     this.standsOff = false,
+    this.fill,
     required this.child,
   });
 
   final OutlinedBorder shape;
   final bool standsOff;
+
+  final Color? fill;
   final Widget child;
 
   @override
@@ -178,6 +178,7 @@ class _FocusRingState extends State<FocusRing> {
             side: _focused
                 ? focusRingSide(
                     Theme.of(context).colorScheme,
+                    fill: widget.fill,
                     standsOff: widget.standsOff,
                   )
                 : BorderSide.none,
@@ -256,18 +257,6 @@ class Surface extends StatelessWidget {
     }
     final shadow = shadowColor ?? context.colorScheme.shadow;
     if (shape == null) {
-      if (elevation == 0 && clipBehavior == Clip.none) {
-        return Stack(
-          fit: StackFit.passthrough,
-          clipBehavior: Clip.none,
-          children: [
-            Positioned.fill(
-              child: RepaintBoundary(child: ColoredBox(color: color)),
-            ),
-            contents,
-          ],
-        );
-      }
       return PhysicalModel(
         clipBehavior: clipBehavior,
         elevation: elevation,
@@ -276,40 +265,8 @@ class Surface extends StatelessWidget {
         child: contents,
       );
     }
-    final clipper = ShapeBorderClipper(
-      shape: shape,
-      textDirection: textDirection,
-    );
-    if (elevation == 0) {
-      final layered = Stack(
-        fit: StackFit.passthrough,
-        clipBehavior: Clip.none,
-        children: [
-          Positioned.fill(
-            child: RepaintBoundary(
-              child: PhysicalShape(
-                clipper: clipper,
-                clipBehavior: Clip.none,
-                elevation: 0,
-                color: color,
-                shadowColor: shadow,
-                child: const SizedBox.expand(),
-              ),
-            ),
-          ),
-          contents,
-        ],
-      );
-      return clipBehavior == Clip.none
-          ? layered
-          : ClipPath(
-              clipper: clipper,
-              clipBehavior: clipBehavior,
-              child: layered,
-            );
-    }
     return PhysicalShape(
-      clipper: clipper,
+      clipper: ShapeBorderClipper(shape: shape, textDirection: textDirection),
       clipBehavior: clipBehavior,
       elevation: elevation,
       color: color,

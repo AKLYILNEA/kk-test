@@ -49,7 +49,7 @@ class _FontFamilyPageState extends State<FontFamilyPage> {
         ),
       ],
       body: ArrivalCacheExtentBuilder(
-        builder: (context, cacheExtent) => ValueListenableBuilder<String?>(
+        builder: (cacheExtent) => ValueListenableBuilder<String?>(
           valueListenable: FontManager.fontFamilyNotifier,
           builder: (context, activeFamily, _) {
             final fonts = FontManager.fonts;

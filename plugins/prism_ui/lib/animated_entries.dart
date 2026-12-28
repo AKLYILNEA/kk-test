@@ -216,22 +216,23 @@ class _AnimatedEntriesState extends State<AnimatedEntries>
     if (widget.grouped) {
       _transitions.place(_entries.map((entry) => entry.key));
     }
-    return Column(
-      children: [
-        for (final entry in _entries)
-          EntryTransition(
-            key: entry.key,
-            animation: _transitions.animationOf(entry.key),
-            leaving: _transitions.isLeaving(entry.key),
-            child: widget.grouped
-                ? ItemPositionProvider(
-                    position: _transitions.positionOf(entry.key),
-                    child: entry,
-                  )
-                : entry,
-          ),
-      ],
-    );
+    final children = [
+      for (final entry in _entries)
+        EntryTransition(
+          key: entry.key,
+          animation: _transitions.animationOf(entry.key),
+          leaving: _transitions.isLeaving(entry.key),
+          child: widget.grouped
+              ? ItemPositionProvider(
+                  position: _transitions.positionOf(entry.key),
+                  child: entry,
+                )
+              : entry,
+        ),
+    ];
+    return widget.grouped
+        ? Column(children: children)
+        : SectionColumn(children: children);
   }
 }
 
@@ -239,13 +240,15 @@ Widget generateAnimatedSection({
   String? title,
   required List<Widget> items,
   String? footer,
+  bool last = false,
 }) {
   return Column(
     children: [
       if (items.isNotEmpty)
         title != null ? ListHeader(title: title) : const ListSectionGap(),
       AnimatedEntries(grouped: true, children: items),
-      if (items.isNotEmpty && footer != null) ListFooter(text: footer),
+      if (items.isNotEmpty && footer != null)
+        ListFooter(text: footer, last: last),
     ],
   );
 }

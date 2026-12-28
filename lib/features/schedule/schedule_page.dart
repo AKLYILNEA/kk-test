@@ -136,7 +136,7 @@ class _SchedulePageState extends ConsumerState<SchedulePage>
           builder: (sheetContext, setSheetState) {
             final colorScheme = sheetContext.colorScheme;
             return ArrivalCacheExtentBuilder(
-              builder: (context, cacheExtent) => CustomScrollView(
+              builder: (cacheExtent) => CustomScrollView(
                 scrollCacheExtent: cacheExtent,
                 slivers: [
                   SliverPadding(
@@ -458,7 +458,7 @@ class _SchedulePageState extends ConsumerState<SchedulePage>
             }
 
             return ArrivalCacheExtentBuilder(
-              builder: (context, cacheExtent) => CustomScrollView(
+              builder: (cacheExtent) => CustomScrollView(
                 scrollCacheExtent: cacheExtent,
                 slivers: [
                 const KonekoScrollStart(),

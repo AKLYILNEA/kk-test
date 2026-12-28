@@ -145,6 +145,8 @@ class EmojiFont extends InheritedWidget {
   });
 
   final String family;
+
+  /// Matches only non-ASCII sequences; [EmojiText] skips matching pure ASCII.
   final Pattern pattern;
 
   static EmojiFont? of(BuildContext context) =>
@@ -169,20 +171,45 @@ class EmojiText extends StatelessWidget {
     this.style,
   });
 
+  static bool _isAscii(String text) {
+    for (var i = 0; i < text.length; i++) {
+      if (text.codeUnitAt(i) > 0x7F) {
+        return false;
+      }
+    }
+    return true;
+  }
+
   static TextSpan spanOf(
     String text,
     TextStyle? style, {
     String? emojiFamily,
-    Pattern? pattern,
-  }) {
-    if (emojiFamily == null || pattern == null) {
+    RegExp? pattern,
+  }) => _spanOf(
+    text,
+    style,
+    emojiFamily == null || pattern == null
+        ? null
+        : EmojiFont(
+            family: emojiFamily,
+            pattern: pattern,
+            child: const SizedBox.shrink(),
+          ),
+  );
+
+  static TextSpan _spanOf(String text, TextStyle? style, EmojiFont? emojiFont) {
+    if (emojiFont == null || _isAscii(text)) {
+      return TextSpan(text: text, style: style);
+    }
+    final matches = emojiFont.pattern.allMatches(text);
+    final iterator = matches.iterator;
+    if (!iterator.moveNext()) {
       return TextSpan(text: text, style: style);
     }
     final List<TextSpan> spans = [];
-    final matches = pattern.allMatches(text);
-
     int lastMatchEnd = 0;
-    for (final match in matches) {
+    do {
+      final match = iterator.current;
       if (match.start > lastMatchEnd) {
         spans.add(
           TextSpan(
@@ -195,12 +222,12 @@ class EmojiText extends StatelessWidget {
         TextSpan(
           text: match.group(0),
           style: (style ?? const TextStyle()).copyWith(
-            fontFamily: emojiFamily,
+            fontFamily: emojiFont.family,
           ),
         ),
       );
       lastMatchEnd = match.end;
-    }
+    } while (iterator.moveNext());
     if (lastMatchEnd < text.length) {
       spans.add(TextSpan(text: text.substring(lastMatchEnd), style: style));
     }
@@ -215,14 +242,7 @@ class EmojiText extends StatelessWidget {
         style: MediaQuery.boldTextOf(context)
             ? style.merge(const TextStyle(fontWeight: FontWeight.bold))
             : style,
-        children: [
-          spanOf(
-            text,
-            null,
-            emojiFamily: EmojiFont.of(context)?.family,
-            pattern: EmojiFont.of(context)?.pattern,
-          ),
-        ],
+        children: [_spanOf(text, null, EmojiFont.of(context))],
       ),
       textDirection: Directionality.of(context),
       textScaler: MediaQuery.textScalerOf(context),
@@ -239,12 +259,7 @@ class EmojiText extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Text.rich(
-      spanOf(
-        text,
-        style,
-        emojiFamily: EmojiFont.of(context)?.family,
-        pattern: EmojiFont.of(context)?.pattern,
-      ),
+      _spanOf(text, style, EmojiFont.of(context)),
       style: style,
       maxLines: maxLines,
       overflow: overflow ?? TextOverflow.clip,

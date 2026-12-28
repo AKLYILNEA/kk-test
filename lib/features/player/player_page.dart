@@ -1282,7 +1282,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
                             height: 28,
                             fontSize: 12,
                             leading: GlyphIcon(
-                              Glyphs.backFor(Theme.of(sheetContext).platform),
+                              Glyphs.backFor(defaultTargetPlatform),
                               size: 12,
                               color: colorScheme.onSurface,
                             ),
@@ -2122,7 +2122,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
                   spacing: 2,
                   children: [
                     _bareIcon(
-                      glyph: Glyphs.backFor(Theme.of(context).platform),
+                      glyph: Glyphs.backFor(defaultTargetPlatform),
                       tooltip: _fullscreen ? '退出全屏' : '返回',
                       size: _fullscreen ? 21 : 19,
                       onPressed: () {
@@ -2416,7 +2416,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
             }
 
             return ArrivalCacheExtentBuilder(
-              builder: (context, cacheExtent) => CustomScrollView(
+              builder: (cacheExtent) => CustomScrollView(
                 scrollCacheExtent: cacheExtent,
                 slivers: [
                   SliverPadding(

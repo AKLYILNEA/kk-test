@@ -299,7 +299,7 @@ class _AboutPageState extends ConsumerState<AboutPage>
         ),
       ],
       body: ArrivalCacheExtentBuilder(
-        builder: (context, cacheExtent) => Stack(
+        builder: (cacheExtent) => Stack(
           fit: StackFit.expand,
           children: [
             Positioned.fill(

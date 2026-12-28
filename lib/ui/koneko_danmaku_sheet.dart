@@ -51,7 +51,7 @@ class DanmakuSettingsPage extends ConsumerWidget {
         ),
       ],
       body: ArrivalCacheExtentBuilder(
-        builder: (context, cacheExtent) => CustomScrollView(
+        builder: (cacheExtent) => CustomScrollView(
           scrollCacheExtent: cacheExtent,
           slivers: [
             const KonekoScrollStart(),

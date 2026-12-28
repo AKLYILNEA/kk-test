@@ -8,9 +8,9 @@ import 'package:flutter/widgets.dart';
 import 'package:prism_ui/icons/glyph_icon.dart';
 import 'package:prism_ui/inherited.dart';
 import 'package:prism_ui/liquid_glass.dart';
-import 'package:prism_ui/navigator.dart';
-import 'package:prism_ui/page_transition.dart';
 import 'package:prism_ui/route_scope.dart';
+import 'package:prism_ui/sheet_navigator.dart';
+import 'package:prism_ui/page_transition.dart';
 
 /// SwiftUI's glass toolbar springs an item in from 1.2 and a blur of 10 a
 /// frame after its page first moves, which is when a ticker started then
@@ -582,31 +582,33 @@ class _BarItemPresenceState extends State<BarItemPresence>
       // The item's own tooltips and menus would otherwise target the route
       // Overlay it inherits, which is not a render ancestor once lifted into
       // the root Overlay, and a layout-builder portal asserts on that.
-      overlayChildBuilder: (context) => rest == null
-          ? const SizedBox.shrink()
-          : Overlay.wrap(
-              child: Positioned.fill(
-                child: _LiftedItem(
-                  rest: _slotSize ?? Size.zero,
-                  locate: () => _placeIn(_overlayBox),
-                  follow: _routeMotion,
-                  slot: _slotConstraints,
-                  onSize: _handleLiftedSize,
-                  // Lifted, the item animates over the routes; without a boundary
-                  // of its own each frame repaints the overlay and all above it.
-                  child: RepaintBoundary(
-                    child: ListenableBuilder(
-                      listenable: _motion ?? const AlwaysStoppedAnimation(0),
-                      builder: (_, child) => IgnorePointer(
-                        ignoring: !_now.shown || !(_route?.isCurrent ?? true),
-                        child: child,
-                      ),
-                      child: _present(item),
-                    ),
-                  ),
+      overlayChildBuilder: (context) {
+        if (rest == null) {
+          return const SizedBox.shrink();
+        }
+        final lifted = Positioned.fill(
+          child: _LiftedItem(
+            rest: _slotSize ?? Size.zero,
+            locate: () => _placeIn(_overlayBox),
+            follow: _routeMotion,
+            slot: _slotConstraints,
+            onSize: _handleLiftedSize,
+            // Lifted, the item animates over the routes; without a boundary
+            // of its own each frame repaints the overlay and all above it.
+            child: RepaintBoundary(
+              child: ListenableBuilder(
+                listenable: _motion ?? const AlwaysStoppedAnimation(0),
+                builder: (_, child) => IgnorePointer(
+                  ignoring: !_now.shown || !(_route?.isCurrent ?? true),
+                  child: child,
                 ),
+                child: _present(item),
               ),
             ),
+          ),
+        );
+        return _overRoutes ? Overlay.wrap(child: lifted) : lifted;
+      },
       child: _SlotProbe(
         onLayout: (constraints) => _slotConstraints = constraints,
         child: rest == null

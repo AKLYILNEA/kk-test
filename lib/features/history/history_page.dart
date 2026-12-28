@@ -121,7 +121,7 @@ class _HistoryPageState extends ConsumerState<HistoryPage>
         ),
       ],
       body: ArrivalCacheExtentBuilder(
-        builder: (context, cacheExtent) => CustomScrollView(
+        builder: (cacheExtent) => CustomScrollView(
           scrollCacheExtent: cacheExtent,
           slivers: [
             const KonekoScrollStart(),

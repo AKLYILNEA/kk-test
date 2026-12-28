@@ -7,7 +7,6 @@ import 'package:flutter/widgets.dart';
 import 'package:koneko/ui/koneko_surfaces.dart';
 import 'package:prism_ui/icons/icons.dart';
 import 'package:prism_ui/prism_ui.dart';
-import 'package:prism_ui/route_scope.dart';
 
 /// Configures FlClash's authentic iOS-27 spring/goo inline AppBar search
 /// inside [KonekoScaffold].
@@ -241,7 +240,7 @@ class _KonekoScaffoldState extends State<KonekoScaffold>
 
           final back = AppBarActionButton(
             data: IconButtonData(
-              glyph: Glyphs.backFor(Theme.of(context).platform),
+              glyph: Glyphs.backFor(defaultTargetPlatform),
               tooltip: UiLocalizations.of(context).back,
               onPressed: () => Navigator.maybePop(context),
             ),
@@ -1029,7 +1028,7 @@ class _BarSearch extends StatelessWidget {
   Widget build(BuildContext context) {
     final padding = MediaQuery.paddingOf(context);
     final cancel = this.cancel;
-    final inset = appBarActionInset(cancel != null);
+    final inset = appBarActionInset(context, cancel != null);
     final rtl = Directionality.of(context) == TextDirection.rtl;
     final height = TonalButtonSize.bar.button;
     final glyph = GlyphIcon(

@@ -24,7 +24,7 @@ class OfflinePage extends ConsumerWidget {
       title: '离线缓存',
       showBack: true,
       body: ArrivalCacheExtentBuilder(
-        builder: (context, cacheExtent) => PrismListView(
+        builder: (cacheExtent) => PrismListView(
           scrollCacheExtent: cacheExtent,
           padding: EdgeInsets.fromLTRB(
             16,

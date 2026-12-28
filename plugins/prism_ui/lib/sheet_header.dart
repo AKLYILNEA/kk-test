@@ -87,15 +87,14 @@ class FloatingHeader extends StatelessWidget {
 
   Gradient _scrimOf(double height) {
     final start = (height - overhang) * fadeStart / height;
-    final baseAlpha = backgroundColor.a * _alpha;
     final stops = <double>[0];
-    final colors = <Color>[backgroundColor.withValues(alpha: baseAlpha)];
+    final colors = <Color>[backgroundColor.withValues(alpha: _alpha)];
     for (var i = 0; i <= _fadeSteps; i++) {
       final t = i / _fadeSteps;
       stops.add(start + (1 - start) * t);
       colors.add(
         backgroundColor.withValues(
-          alpha: baseAlpha * (1 - Curves.easeInOut.transform(t)),
+          alpha: _alpha * (1 - Curves.easeInOut.transform(t)),
         ),
       );
     }
@@ -118,12 +117,10 @@ class FloatingHeader extends StatelessWidget {
           right: 0,
           bottom: -overhang,
           child: IgnorePointer(
-            child: RepaintBoundary(
-              child: LayoutBuilder(
-                builder: (_, constraints) => DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: _scrimOf(constraints.maxHeight),
-                  ),
+            child: LayoutBuilder(
+              builder: (_, constraints) => DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: _scrimOf(constraints.maxHeight),
                 ),
               ),
             ),
@@ -165,9 +162,11 @@ class FloatingHeaderBody extends StatelessWidget {
           top: 0,
           left: 0,
           right: 0,
-          child: FloatingHeader(
-            backgroundColor: backgroundColor,
-            child: header,
+          child: RepaintBoundary(
+            child: FloatingHeader(
+              backgroundColor: backgroundColor,
+              child: header,
+            ),
           ),
         ),
         if (footer != null)
@@ -175,8 +174,12 @@ class FloatingHeaderBody extends StatelessWidget {
             bottom: 0,
             left: 0,
             right: 0,
-            child: SheetOverhangLift(
-              child: Surface.transparent(child: footer!),
+            child: RepaintBoundary(
+              child: SheetOverhangLift(
+                child: RepaintBoundary(
+                  child: Surface.transparent(child: footer!),
+                ),
+              ),
             ),
           ),
       ],

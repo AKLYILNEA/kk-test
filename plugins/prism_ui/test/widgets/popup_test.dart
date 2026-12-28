@@ -149,15 +149,13 @@ void main() {
   testWidgets('a popup fills from the elevated surface it opened on', (
     tester,
   ) async {
-    const lifted = Color(0xFF505050);
+    final theme = ThemeData(brightness: Brightness.dark);
+    Color fillOf(ColorScheme scheme) =>
+        SurfaceLevel.floatingOf(scheme).colorOf(scheme);
     late PopupOpen open;
     await tester.pumpWidget(
       TestApp(
-        theme: ThemeData(
-          elevatedColorScheme: const ColorScheme.dark(
-            surfaceContainerHigh: lifted,
-          ),
-        ),
+        theme: theme,
         homeBuilder: (child) => HostScaffold(body: Center(child: child)),
         child: ElevatedSurfaceTheme(
           child: PopupAnchor(
@@ -176,6 +174,8 @@ void main() {
     open();
     await tester.pumpAndSettle();
 
+    final lifted = fillOf(theme.elevated.colorScheme);
+    expect(lifted, isNot(fillOf(theme.colorScheme)));
     expect(cardOf(tester, find.byType(PopupMenuCard)).fill, lifted);
   });
 
@@ -422,6 +422,62 @@ void main() {
     );
     expect(find.byGlyph(Glyphs.check), findsOneWidget);
   });
+
+  testWidgets(
+    'an item sets its detail after its label in the secondary color',
+    (tester) async {
+      for (final maxVisibleItems in [null, 7]) {
+        final open = await pumpMenu(tester, [
+          PopupMenuItem(
+            label: 'Active',
+            detail: '1,284',
+            checked: true,
+            onPressed: () {},
+          ),
+          PopupMenuItem(
+            label: 'Failed',
+            detail: '4',
+            checked: false,
+            onPressed: () {},
+          ),
+        ], maxVisibleItems: maxVisibleItems);
+        open();
+        await tester.pumpAndSettle();
+
+        final label = tester.getRect(find.text('Active'));
+        final detail = tester.getRect(find.text('1,284'));
+        expect(detail.left, moreOrLessEquals(label.right + 8));
+        expect(detail.center.dy, moreOrLessEquals(label.center.dy));
+        expect(
+          tester.getRect(find.byGlyph(Glyphs.check)).left,
+          greaterThanOrEqualTo(detail.right + 8),
+        );
+        final colorScheme = Theme.of(
+          tester.element(find.text('Active')),
+        ).colorScheme;
+        final style = tester
+            .widget<RichText>(
+              find
+                  .descendant(
+                    of: find.text('1,284'),
+                    matching: find.byType(RichText),
+                  )
+                  .first,
+            )
+            .text
+            .style;
+        expect(style?.color, colorScheme.onSurfaceVariant);
+        expect(
+          style?.fontFeatures,
+          contains(const FontFeature.tabularFigures()),
+        );
+        expect(tester.takeException(), isNull);
+
+        await tester.tapAt(const Offset(4, 4));
+        await tester.pumpAndSettle();
+      }
+    },
+  );
 
   testWidgets('an item that keeps the menu open toggles its check in place', (
     tester,
@@ -2319,6 +2375,102 @@ void main() {
     expect(bare(), isTrue);
   });
 
+  testWidgets('on glass a card takes over on the frame the opening ends', (
+    tester,
+  ) async {
+    late PopupOpen open;
+    await tester.pumpWidget(
+      HostApp(
+        builder: (_, child) => LiquidGlassScope(enabled: true, child: child!),
+        home: HostScaffold(
+          body: Center(
+            child: PopupAnchor(
+              targetBuilder: (value) {
+                open = value;
+                return const SizedBox(width: 40, height: 40);
+              },
+              popupBuilder: (_) =>
+                  const PopupMenu(items: [PopupMenuItem(label: 'item')]),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    open();
+    await tester.pump();
+    final route = ModalRoute.of(tester.element(find.text('item')))!;
+    final animation = route.animation!;
+
+    await tester.pump(
+      route.transitionDuration - const Duration(microseconds: 1),
+    );
+    expect(animation.value, lessThan(1));
+    expect(cardOf(tester, surfaces).bare, isTrue);
+
+    await tester.pump(const Duration(microseconds: 1));
+    expect(animation.value, 1);
+    expect(animation.status, AnimationStatus.forward);
+    expect(cardOf(tester, surfaces).bare, isFalse);
+
+    await tester.pumpAndSettle();
+    expect(cardOf(tester, surfaces).bare, isFalse);
+  });
+
+  testWidgets(
+    'a bare control fades its drop of glass without a group opacity',
+    (tester) async {
+      late PopupOpen open;
+      await tester.pumpWidget(
+        HostApp(
+          builder: (_, child) => LiquidGlassScope(enabled: true, child: child!),
+          home: HostScaffold(
+            body: Center(
+              child: PopupAnchor(
+                bare: true,
+                targetBuilder: (value) {
+                  open = value;
+                  return const SizedBox(width: 120, height: 24);
+                },
+                popupBuilder: (_) =>
+                    const SizedBox(width: 200, height: 80, key: Key('popup')),
+              ),
+            ),
+          ),
+        ),
+      );
+      void expectNoGroupOpacity() {
+        final panes = tester.layers.where(
+          (layer) => layer.runtimeType.toString() == '_LiquidGlassLayer',
+        );
+        expect(panes, isNotEmpty);
+        for (final pane in panes) {
+          for (
+            Layer? above = pane.parent;
+            above != null;
+            above = above.parent
+          ) {
+            if (above is OpacityLayer) {
+              expect(above.alpha, 255);
+            }
+          }
+        }
+      }
+
+      open();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+      expectNoGroupOpacity();
+
+      await tester.pumpAndSettle();
+      Navigator.of(tester.element(find.byKey(const Key('popup')))).pop();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 370));
+      expectNoGroupOpacity();
+      await tester.pumpAndSettle();
+    },
+  );
+
   testWidgets('a menu returns its open sub menu alone into the button', (
     tester,
   ) async {
@@ -2349,7 +2501,9 @@ void main() {
         }),
       );
       return shadow!.shift(
-        -menuShadows(const ColorScheme.light()).single.offset,
+        -menuShadows(
+          ColorScheme.fromSeed(seedColor: const Color(0xFF6750A4)),
+        ).single.offset,
       );
     }
 

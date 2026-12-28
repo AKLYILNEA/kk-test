@@ -22,6 +22,7 @@ import 'package:prism_ui/press_surface.dart';
 import 'package:prism_ui/shape.dart';
 import 'package:prism_ui/sheet_navigator.dart';
 import 'package:prism_ui/surface.dart';
+import 'package:prism_ui/text_style.dart';
 import 'package:prism_ui/theme_data.dart';
 import 'package:prism_ui/typography.dart';
 
@@ -49,6 +50,7 @@ const _itemRadius = AppCorner.md;
 const _cardRadius = _itemRadius + _cardInset;
 
 const _itemIconSize = 20.0;
+const _detailGap = 8.0;
 const _submenuArrowSize = 16.0;
 
 const _itemPadding = EdgeInsets.symmetric(horizontal: 12, vertical: 12);
@@ -143,6 +145,10 @@ final _unfoldSpring = SpringDescription.withDurationAndBounce(
 final _foldSpring = SpringDescription.withDurationAndBounce(
   duration: const Duration(milliseconds: 340),
 );
+
+// The platter and the card swap on this alone: a frame landing on the duration
+// has the value at 1 a frame before the status completes.
+bool _isOpened(Animation<double> animation) => animation.value >= 1;
 
 class AnchoredPopupRoute<T> extends PopupRoute<T> {
   AnchoredPopupRoute({
@@ -243,7 +249,7 @@ class AnchoredPopupRoute<T> extends PopupRoute<T> {
       }
       return;
     }
-    _platter.value = !animation.isCompleted && !_unfolded.value;
+    _platter.value = !_isOpened(animation) && !_unfolded.value;
   }
 
   @override
@@ -583,7 +589,7 @@ class _RenderPopupMorph extends RenderProxyBox {
 
   /// Where the opening stands, or null once it has settled.
   _MorphFrame? _frame() {
-    if (_animation.value >= 1) {
+    if (_isOpened(_animation)) {
       return null;
     }
     return (time: _animation.value * _openSeconds, platter: _platter.value);
@@ -706,20 +712,6 @@ class _RenderPopupMorph extends RenderProxyBox {
 
   double _bareGlassOpening(double time) =>
       bareSource ? math.min(1.0, time / _bareGlassIn) : 1.0;
-
-  void _paintDropGlass(
-    PaintingContext context,
-    Offset offset,
-    double opacity,
-    PaintingContextCallback painter,
-  ) {
-    final alpha = Color.getAlphaFromOpacity(opacity);
-    if (alpha == 255) {
-      painter(context, offset);
-      return;
-    }
-    LiquidGlassFade.push(context, offset, alpha, painter);
-  }
 
   @override
   void paint(PaintingContext context, Offset offset) {
@@ -873,35 +865,27 @@ class _RenderPopupMorph extends RenderProxyBox {
     if (glass != null) {
       final shape = outline.getBounds();
       // Frosted as the card and shadowed after, so one capture serves the morph.
-      _paintDropGlass(
+      _pane.paint(
         context,
-        offset,
-        _bareGlassOpening(frame.time),
-        (context, offset) => _pane.paint(
-          context,
-          (merged ? platter : shape).shift(offset),
-          shape: merged
-              ? LiquidGlassCorners.circular(radius)
-              : LiquidGlassGoo(
-                  outline.shift(-shape.topLeft),
-                  [
-                    platter.shift(-shape.topLeft),
-                    droplet!.shift(-shape.topLeft),
-                  ],
-                  const [_dropletBlend],
-                  firstRadius: math.max(radius, 1e-3),
-                ),
-          style: LiquidGlassStyle.lerp(
-            glass.from,
-            glass.to,
-            settled,
-          ).copyWith(blur: glass.to.blur),
-          hold: bounds
-              .expandToInclude(_dropAnchor)
-              .inflate(size.longestSide * _overshootPerLongestSide)
-              .shift(offset),
-          rim: rim,
-        ),
+        (merged ? platter : shape).shift(offset),
+        shape: merged
+            ? LiquidGlassCorners.circular(radius, rim: rim)
+            : LiquidGlassGoo(
+                outline.shift(-shape.topLeft),
+                [platter.shift(-shape.topLeft), droplet!.shift(-shape.topLeft)],
+                const [_dropletBlend],
+                firstRadius: math.max(radius, 1e-3),
+              ),
+        style: LiquidGlassStyle.lerp(
+          glass.from,
+          glass.to,
+          settled,
+        ).copyWith(blur: glass.to.blur),
+        hold: bounds
+            .expandToInclude(_dropAnchor)
+            .inflate(size.longestSide * _overshootPerLongestSide)
+            .shift(offset),
+        fade: _bareGlassOpening(frame.time),
       );
     }
     _paintShadows(context.canvas, path, platter.shift(offset), radius, settled);
@@ -1036,35 +1020,32 @@ class _RenderPopupMorph extends RenderProxyBox {
     final remaining = (1 - progress).clamp(0.0, 1.0);
     final path = outline.shift(offset);
     if (glass != null) {
-      _paintDropGlass(
+      _pane.paint(
         context,
-        offset,
-        bareSource
+        shape.shift(offset),
+        shape: LiquidGlassGoo(
+          outline.shift(-shape.topLeft),
+          [platter.shift(-shape.topLeft), droplet.shift(-shape.topLeft)],
+          [blend],
+          firstRadius: math.max(platterRadius, 1e-3),
+        ),
+        style: LiquidGlassStyle.lerp(
+          glass.from,
+          glass.to,
+          remaining,
+        ).copyWith(blur: lerpDouble(glass.to.blur, glass.from.blur, absorbed)),
+        hold: bounds
+            .expandToInclude(from)
+            .expandToInclude(anchor.inflate(anchor.longestSide))
+            .inflate(size.longestSide * _overshootPerLongestSide)
+            .shift(offset),
+        holdFrost: absorbed > 0 ? glass.from.blur : null,
+        fade: bareSource
             ? math.min(
                 _bareGlassOpening(start?.time ?? _bareGlassIn),
                 1 - absorbed,
               )
-            : 1.0,
-        (context, offset) => _pane.paint(
-          context,
-          shape.shift(offset),
-          shape: LiquidGlassGoo(
-            outline.shift(-shape.topLeft),
-            [platter.shift(-shape.topLeft), droplet.shift(-shape.topLeft)],
-            [blend],
-            firstRadius: math.max(platterRadius, 1e-3),
-          ),
-          style: LiquidGlassStyle.lerp(glass.from, glass.to, remaining)
-              .copyWith(
-                blur: lerpDouble(glass.to.blur, glass.from.blur, absorbed),
-              ),
-          hold: bounds
-              .expandToInclude(from)
-              .expandToInclude(anchor.inflate(anchor.longestSide))
-              .inflate(size.longestSide * _overshootPerLongestSide)
-              .shift(offset),
-          holdFrost: absorbed > 0 ? glass.from.blur : null,
-        ),
+            : 1,
       );
     }
     // Returning cards keep their own shadow as they fade into the platter's,
@@ -1822,6 +1803,7 @@ class _PopupPressRecognizer extends OneSequenceGestureRecognizer {
 class PopupMenuItem {
   const PopupMenuItem({
     required this.label,
+    this.detail,
     this.subtitle,
     this.glyph,
     this.onPressed,
@@ -1833,6 +1815,9 @@ class PopupMenuItem {
   });
 
   final String label;
+
+  /// Follows [label] on its line in the secondary color, such as a count.
+  final String? detail;
   final String? subtitle;
   final Glyph? glyph;
   final VoidCallback? onPressed;
@@ -2048,7 +2033,9 @@ class _PopupMenuState extends State<PopupMenu>
   /// labels as the rows lay them out.
   double _lazyWidthOf(BuildContext context, List<PopupMenuItem> items) {
     final style = AppTextStyle.subheadline.of(context);
-    final root = DefaultTextStyle.of(context).style.merge(style);
+    final inherited = DefaultTextStyle.of(context).style;
+    final root = inherited.merge(style);
+    final tabular = inherited.merge(_detailStyleOf(style));
     final textScaler = MediaQuery.textScalerOf(context);
     final boldText = MediaQuery.boldTextOf(context);
     const limit = _menuMaxWidth - 2 * _cardInset;
@@ -2059,11 +2046,19 @@ class _PopupMenuState extends State<PopupMenu>
       }
       final label = _labelWidths[(item.label, root, textScaler, boldText)] ??=
           EmojiText.widthOf(context, item.label, root);
+      final detail = switch (item.detail) {
+        null => 0.0,
+        final detail =>
+          _detailGap +
+              (_labelWidths[(detail, tabular, textScaler, boldText)] ??=
+                  EmojiText.widthOf(context, detail, tabular)),
+      };
       final checked = item.checked == true;
       final row =
           (checked ? _itemArrowPadding : _itemPadding).horizontal +
           (item.glyph != null ? _itemIconSize + 12 : 0) +
           label +
+          detail +
           (checked ? 8 + _submenuArrowSize : 0);
       width = math.max(width, row);
       if (width >= limit) {
@@ -2424,14 +2419,7 @@ class _PopupMenuState extends State<PopupMenu>
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    EmojiText(
-                      item.label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: AppTextStyle.subheadline
-                          .of(context)
-                          .copyWith(color: foregroundColor),
-                    ),
+                    _buildLabel(context, item, foregroundColor, enabled),
                     if (item.subtitle case final subtitle?)
                       EmojiText(
                         subtitle,
@@ -2468,6 +2456,41 @@ class _PopupMenuState extends State<PopupMenu>
         checked: item.checked == null ? null : _isChecked(item),
         child: child,
       ),
+    );
+  }
+
+  static TextStyle _detailStyleOf(TextStyle labelStyle) => labelStyle.toTabular;
+
+  Widget _buildLabel(
+    BuildContext context,
+    PopupMenuItem item,
+    Color color,
+    bool enabled,
+  ) {
+    final style = AppTextStyle.subheadline.of(context);
+    final label = EmojiText(
+      item.label,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: style.copyWith(color: color),
+    );
+    final detail = item.detail;
+    if (detail == null) {
+      return label;
+    }
+    final secondary = context.colorScheme.onSurfaceVariant;
+    return Row(
+      spacing: _detailGap,
+      children: [
+        Flexible(child: label),
+        EmojiText(
+          detail,
+          maxLines: 1,
+          style: _detailStyleOf(
+            style,
+          ).copyWith(color: enabled ? secondary : secondary.opacity30),
+        ),
+      ],
     );
   }
 
@@ -3075,11 +3098,13 @@ class _RenderPopupMenuCard extends RenderProxyBox {
       _pane.paint(
         context,
         rect.shift(offset),
-        shape: LiquidGlassCorners.circular(radius),
+        shape: LiquidGlassCorners.circular(
+          radius,
+          shadows: _shadows,
+          rim: _rim,
+        ),
         style: glass,
-        shadows: _shadows,
         hold: (Offset.zero & size).shift(offset),
-        rim: _rim,
       );
       _rim?.paintLine(context.canvas, rect.shift(offset), radius);
     }

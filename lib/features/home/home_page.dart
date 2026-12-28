@@ -154,7 +154,7 @@ class _HomePageState extends ConsumerState<HomePage>
           );
 
           return ArrivalCacheExtentBuilder(
-            builder: (context, cacheExtent) => CustomScrollView(
+            builder: (cacheExtent) => CustomScrollView(
               controller: _scrollController,
               scrollCacheExtent: cacheExtent,
               slivers: [
